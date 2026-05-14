@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ app_title }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <div class="bg-glow glow-1"></div>
+  <div class="bg-glow glow-2"></div>
+
+  <main class="page">
+    <section class="hero">
+      <div class="hero-badge reveal">Fast • Clean • High Quality</div>
+
+      <h1 class="hero-title reveal">
+        {{ app_title }}
+      </h1>
+
+      <p class="hero-subtitle reveal">
+        {{ app_description }}
+      </p>
+
+      <div class="download-panel reveal">
+        <form id="downloadForm" class="download-form">
+          <div class="input-group">
+            <label for="youtube_url" class="input-label">YouTube URL</label>
+            <input
+              type="url"
+              id="youtube_url"
+              name="youtube_url"
+              class="url-input"
+              placeholder="Paste your YouTube link here..."
+              required
+            />
+          </div>
+
+          <div id="previewCard" class="video-preview">
+            <div class="video-preview-thumb-wrap">
+              <img
+                id="previewThumbnail"
+                class="video-preview-thumb"
+                src=""
+                alt="Video thumbnail"
+              />
+            </div>
+
+            <div class="video-preview-content">
+              <div class="video-preview-meta-row">
+                <span id="previewBadge" class="preview-badge">Video</span>
+                <span id="previewDuration" class="preview-duration">0:00</span>
+              </div>
+
+              <h3 id="previewTitle" class="video-preview-title">Video title</h3>
+              <p id="previewUploader" class="video-preview-uploader">Channel name</p>
+            </div>
+          </div>
+
+          <div class="controls-row">
+            <div class="quality-group">
+              <span class="quality-label">Audio Quality</span>
+              <div class="quality-selector" id="qualitySelector">
+                <button
+                  type="button"
+                  class="quality-option {% if default_audio_quality == '128' %}active{% endif %}"
+                  data-value="128"
+                >
+                  128k
+                </button>
+                <button
+                  type="button"
+                  class="quality-option {% if default_audio_quality == '192' %}active{% endif %}"
+                  data-value="192"
+                >
+                  192k
+                </button>
+                <button
+                  type="button"
+                  class="quality-option {% if default_audio_quality == '320' %}active{% endif %}"
+                  data-value="320"
+                >
+                  320k
+                </button>
+              </div>
+
+              <input
+                type="hidden"
+                name="audio_quality"
+                id="audio_quality"
+                value="{{ default_audio_quality }}"
+              />
+            </div>
+
+            <div class="action-buttons">
+                <button type="button" id="refreshPreviewBtn" class="secondary-btn">
+                    Reset
+                </button>
+
+              <button type="submit" class="download-btn">
+                <span class="btn-text">Download MP3</span>
+                <span class="btn-shine"></span>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <div id="statusBox" class="status-box hidden"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
