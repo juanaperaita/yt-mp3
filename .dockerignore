@@ -1,0 +1,13 @@
+.git
+.gitignore
+.venv
+.idea
+.ruff_cache
+.mypy_cache
+__pycache__
+**/__pycache__
+*.pyc
+.pre-commit-config.yaml
+README.md
+images
+downloads
