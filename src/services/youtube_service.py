@@ -34,7 +34,6 @@ def get_video_preview(url: str) -> Dict[str, Any]:
                 "message": "Unable to fetch video information.",
             }
 
-        # 避免 playlist 情況先把第一層當一般影片處理出錯
         if info.get("_type") == "playlist":
             entries = info.get("entries") or []
             if not entries:
@@ -55,7 +54,9 @@ def get_video_preview(url: str) -> Dict[str, Any]:
                 "is_playlist": True,
                 "title": info.get("title") or "Untitled Playlist",
                 "thumbnail": first_video.get("thumbnail") or "",
-                "uploader": info.get("uploader") or info.get("channel") or "Unknown channel",
+                "uploader": info.get("uploader")
+                or info.get("channel")
+                or "Unknown channel",
                 "duration": _format_duration(first_video.get("duration")),
                 "video_count": len(entries),
                 "message": "Preview loaded successfully.",
@@ -66,14 +67,16 @@ def get_video_preview(url: str) -> Dict[str, Any]:
             "is_playlist": False,
             "title": info.get("title") or "Untitled Video",
             "thumbnail": info.get("thumbnail") or "",
-            "uploader": info.get("uploader") or info.get("channel") or "Unknown channel",
+            "uploader": info.get("uploader")
+            or info.get("channel")
+            or "Unknown channel",
             "duration": _format_duration(info.get("duration")),
             "video_count": 1,
             "message": "Preview loaded successfully.",
         }
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         return {
             "success": False,
-            "message": f"Failed to load preview: {str(e)}",
+            "message": f"Failed to load preview: {e!s}",
         }

@@ -1,11 +1,14 @@
-import glob
-import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 from yt_dlp import YoutubeDL
 
-from src.config import ALLOWED_AUDIO_QUALITIES, DEFAULT_AUDIO_QUALITY, DOWNLOAD_DIR
+from src.config import (
+    ALLOWED_AUDIO_QUALITIES,
+    DEFAULT_AUDIO_QUALITY,
+    DOWNLOAD_DIR,
+)
 from src.validators import is_valid_youtube_url
 
 
@@ -18,23 +21,22 @@ class DownloadResult:
     title: Optional[str] = None
 
 
-def _get_existing_mp3_files() -> set[str]:
-    pattern = os.path.join(DOWNLOAD_DIR, "*.mp3")
-    return set(glob.glob(pattern))
+def _get_existing_mp3_files() -> set[Path]:
+    return set(DOWNLOAD_DIR.glob("*.mp3"))
 
 
-def _find_newest_mp3_file(before_files: set[str]) -> Optional[str]:
+def _find_newest_mp3_file(before_files: set[Path]) -> Optional[Path]:
     after_files = _get_existing_mp3_files()
     new_files = list(after_files - before_files)
 
     if new_files:
-        return max(new_files, key=os.path.getmtime)
+        return max(new_files, key=lambda p: p.stat().st_mtime)
 
     all_files = list(after_files)
     if not all_files:
         return None
 
-    return max(all_files, key=os.path.getmtime)
+    return max(all_files, key=lambda p: p.stat().st_mtime)
 
 
 def normalize_audio_quality(audio_quality: str) -> str:
@@ -49,10 +51,8 @@ def build_ydl_options(audio_quality: str = DEFAULT_AUDIO_QUALITY) -> dict:
 
     return {
         "format": "bestaudio/best",
-        "outtmpl": os.path.join(DOWNLOAD_DIR, "%(title)s.%(ext)s"),
+        "outtmpl": str(DOWNLOAD_DIR / "%(title)s.%(ext)s"),
         "noplaylist": True,
-        # 如果你想直接指定 ffmpeg 路徑，可以取消下面註解
-        # "ffmpeg_location": "C:/ffmpeg/bin",
         "postprocessors": [
             {
                 "key": "FFmpegExtractAudio",
@@ -65,13 +65,14 @@ def build_ydl_options(audio_quality: str = DEFAULT_AUDIO_QUALITY) -> dict:
     }
 
 
-def download_mp3(url: str, audio_quality: str = DEFAULT_AUDIO_QUALITY) -> DownloadResult:
+def download_mp3(
+    url: str, audio_quality: str = DEFAULT_AUDIO_QUALITY
+) -> DownloadResult:
     cleaned_url = url.strip()
 
     if not is_valid_youtube_url(cleaned_url):
         return DownloadResult(
-            success=False,
-            message="Please paste a valid YouTube URL."
+            success=False, message="Please paste a valid YouTube URL."
         )
 
     before_files = _get_existing_mp3_files()
@@ -91,18 +92,16 @@ def download_mp3(url: str, audio_quality: str = DEFAULT_AUDIO_QUALITY) -> Downlo
                 title=title,
             )
 
-        file_name = os.path.basename(file_path)
-
+        quality_label = normalize_audio_quality(audio_quality)
         return DownloadResult(
             success=True,
-            message=f"Downloaded successfully: {title} ({normalize_audio_quality(audio_quality)} kbps)",
-            file_path=file_path,
-            file_name=file_name,
+            message=(
+                f"Downloaded successfully: {title} ({quality_label} kbps)"
+            ),
+            file_path=str(file_path),
+            file_name=file_path.name,
             title=title,
         )
 
-    except Exception as error:
-        return DownloadResult(
-            success=False,
-            message=f"Error: {str(error)}"
-        )
+    except Exception as error:  # noqa: BLE001
+        return DownloadResult(success=False, message=f"Error: {error!s}")

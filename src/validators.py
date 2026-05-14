@@ -18,5 +18,5 @@ def is_valid_youtube_url(url: str) -> bool:
         }
 
         return domain in valid_domains
-    except Exception:
+    except Exception:  # noqa: BLE001
         return False

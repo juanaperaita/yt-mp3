@@ -3,7 +3,6 @@ import gradio as gr
 from src.config import APP_DESCRIPTION, APP_TITLE, DEFAULT_AUDIO_QUALITY
 from src.downloader import download_mp3
 
-
 QUALITY_OPTIONS = ["128", "192", "320"]
 
 
@@ -56,7 +55,9 @@ def create_app():
     }
     """
 
-    with gr.Blocks(title=APP_TITLE, theme=gr.themes.Soft(), css=custom_css) as app:
+    with gr.Blocks(
+        title=APP_TITLE, theme=gr.themes.Soft(), css=custom_css
+    ) as app:
         with gr.Column(elem_classes="app-container"):
             gr.HTML(
                 f"""
