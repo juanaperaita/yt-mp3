@@ -1,23 +1,23 @@
 import os
-from pathlib import Path
+from urllib.parse import quote
 
 from flask import (
     Flask,
-    after_this_request,
+    Response,
     jsonify,
     render_template,
     request,
-    send_from_directory,
+    stream_with_context,
 )
 
 from src.config import (
     APP_DESCRIPTION,
     APP_TITLE,
     DEFAULT_AUDIO_QUALITY,
-    DOWNLOAD_DIR,
 )
-from src.downloader import download_mp3
+from src.downloader import stream_mp3
 from src.services.youtube_service import get_video_preview
+from src.validators import is_valid_youtube_url
 
 app = Flask(__name__)
 
@@ -61,6 +61,7 @@ def download():
     audio_quality = (
         data.get("audio_quality") or DEFAULT_AUDIO_QUALITY
     ).strip()
+    title = (data.get("title") or "audio").strip()
 
     if not url:
         return jsonify(
@@ -70,54 +71,34 @@ def download():
             }
         ), 400
 
-    if audio_quality not in {"128", "192", "320"}:
-        audio_quality = DEFAULT_AUDIO_QUALITY
-
-    result = download_mp3(url=url, audio_quality=audio_quality)
-
-    if not result.success:
+    if not is_valid_youtube_url(url):
         return jsonify(
             {
                 "success": False,
-                "message": result.message,
+                "message": "Please paste a valid YouTube URL.",
             }
         ), 400
 
-    return jsonify(
-        {
-            "success": True,
-            "message": result.message,
-            "title": result.title,
-            "file_name": result.file_name,
-            "download_url": f"/files/{result.file_name}",
-        }
+    if audio_quality not in {"128", "192", "320"}:
+        audio_quality = DEFAULT_AUDIO_QUALITY
+
+    safe_title = (
+        "".join(c for c in title if c.isalnum() or c in " _-.()").strip()
+        or "audio"
     )
+    filename = f"{safe_title}.mp3"
+    encoded_filename = quote(filename)
 
-
-@app.route("/files/<path:filename>")
-def serve_file(filename: str):
-    file_path = Path(DOWNLOAD_DIR) / filename
-
-    if not file_path.is_file():
-        return jsonify(
-            {
-                "success": False,
-                "message": "File not found.",
-            }
-        ), 404
-
-    @after_this_request
-    def remove_file(response):
-        try:
-            if file_path.exists():
-                file_path.unlink()
-        except Exception as e:  # noqa: BLE001
-            app.logger.warning(
-                f"Failed to delete temporary file: {file_path}, error: {e}"
-            )
-        return response
-
-    return send_from_directory(DOWNLOAD_DIR, filename, as_attachment=True)
+    return Response(
+        stream_with_context(stream_mp3(url=url, audio_quality=audio_quality)),
+        mimetype="audio/mpeg",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{filename}"; '
+                f"filename*=UTF-8''{encoded_filename}"
+            ),
+        },
+    )
 
 
 if __name__ == "__main__":

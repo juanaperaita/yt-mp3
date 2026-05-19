@@ -1,42 +1,7 @@
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Optional
+import subprocess
+from typing import Iterator
 
-from yt_dlp import YoutubeDL
-
-from src.config import (
-    ALLOWED_AUDIO_QUALITIES,
-    DEFAULT_AUDIO_QUALITY,
-    DOWNLOAD_DIR,
-)
-from src.validators import is_valid_youtube_url
-
-
-@dataclass
-class DownloadResult:
-    success: bool
-    message: str
-    file_path: Optional[str] = None
-    file_name: Optional[str] = None
-    title: Optional[str] = None
-
-
-def _get_existing_mp3_files() -> set[Path]:
-    return set(DOWNLOAD_DIR.glob("*.mp3"))
-
-
-def _find_newest_mp3_file(before_files: set[Path]) -> Optional[Path]:
-    after_files = _get_existing_mp3_files()
-    new_files = list(after_files - before_files)
-
-    if new_files:
-        return max(new_files, key=lambda p: p.stat().st_mtime)
-
-    all_files = list(after_files)
-    if not all_files:
-        return None
-
-    return max(all_files, key=lambda p: p.stat().st_mtime)
+from src.config import ALLOWED_AUDIO_QUALITIES, DEFAULT_AUDIO_QUALITY
 
 
 def normalize_audio_quality(audio_quality: str) -> str:
@@ -46,62 +11,52 @@ def normalize_audio_quality(audio_quality: str) -> str:
     return cleaned
 
 
-def build_ydl_options(audio_quality: str = DEFAULT_AUDIO_QUALITY) -> dict:
+def stream_mp3(
+    url: str, audio_quality: str = DEFAULT_AUDIO_QUALITY
+) -> Iterator[bytes]:
     quality = normalize_audio_quality(audio_quality)
 
-    return {
-        "format": "bestaudio/best",
-        "outtmpl": str(DOWNLOAD_DIR / "%(title)s.%(ext)s"),
-        "noplaylist": True,
-        "postprocessors": [
-            {
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-                "preferredquality": quality,
-            }
+    ydl_proc = subprocess.Popen(
+        [
+            "yt-dlp",
+            "-f",
+            "bestaudio",
+            "--no-playlist",
+            "-o",
+            "-",
+            "--quiet",
+            url,
         ],
-        "quiet": True,
-        "no_warnings": True,
-    }
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
 
-
-def download_mp3(
-    url: str, audio_quality: str = DEFAULT_AUDIO_QUALITY
-) -> DownloadResult:
-    cleaned_url = url.strip()
-
-    if not is_valid_youtube_url(cleaned_url):
-        return DownloadResult(
-            success=False, message="Please paste a valid YouTube URL."
-        )
-
-    before_files = _get_existing_mp3_files()
-    ydl_opts = build_ydl_options(audio_quality=audio_quality)
+    ffmpeg_proc = subprocess.Popen(
+        [
+            "ffmpeg",
+            "-i",
+            "pipe:0",
+            "-vn",
+            "-b:a",
+            f"{quality}k",
+            "-f",
+            "mp3",
+            "-loglevel",
+            "quiet",
+            "pipe:1",
+        ],
+        stdin=ydl_proc.stdout,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    assert ydl_proc.stdout is not None
+    assert ffmpeg_proc.stdout is not None
+    ydl_proc.stdout.close()
 
     try:
-        with YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(cleaned_url, download=True)
-            title = info.get("title", "Unknown Title")
-
-        file_path = _find_newest_mp3_file(before_files)
-
-        if not file_path:
-            return DownloadResult(
-                success=False,
-                message="Download failed: no MP3 file found.",
-                title=title,
-            )
-
-        quality_label = normalize_audio_quality(audio_quality)
-        return DownloadResult(
-            success=True,
-            message=(
-                f"Downloaded successfully: {title} ({quality_label} kbps)"
-            ),
-            file_path=str(file_path),
-            file_name=file_path.name,
-            title=title,
-        )
-
-    except Exception as error:  # noqa: BLE001
-        return DownloadResult(success=False, message=f"Error: {error!s}")
+        while chunk := ffmpeg_proc.stdout.read(65536):
+            yield chunk
+    finally:
+        ffmpeg_proc.stdout.close()
+        ffmpeg_proc.wait()
+        ydl_proc.wait()

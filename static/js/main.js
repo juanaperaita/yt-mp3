@@ -168,16 +168,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function initDownloadForm() {
     const form = document.getElementById("downloadForm");
-    const submitBtn = form.querySelector(".download-btn");
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
 
       const urlInput = document.getElementById("youtube_url");
       const qualityInput = document.getElementById("audio_quality");
+      const previewTitle = document.getElementById("previewTitle");
 
       const url = urlInput.value.trim();
       const audioQuality = qualityInput.value;
+      const title = previewTitle.textContent.trim();
 
       if (!url) {
         showStatus("Please paste a valid YouTube URL.", "error");
@@ -195,18 +196,36 @@ document.addEventListener("DOMContentLoaded", () => {
           },
           body: JSON.stringify({
             url: url,
-            audio_quality: audioQuality
+            audio_quality: audioQuality,
+            title: title
           })
         });
 
-        const result = await response.json();
-
-        if (result.success) {
-          showSuccessResult(result);
-          triggerBrowserDownload(result.download_url);
-        } else {
+        if (!response.ok) {
+          const result = await response.json();
           showStatus(result.message || "Download failed.", "error");
+          return;
         }
+
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const filename = (title && title !== "Video title") ? `${title}.mp3` : "audio.mp3";
+
+        showSuccessResult({
+          title: title || "Download complete",
+          message: `Downloaded successfully (${audioQuality}k)`,
+          download_url: blobUrl,
+          filename: filename,
+        });
+
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.download = filename;
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
       } catch (error) {
         showStatus("Network error. Please try again.", "error");
       } finally {
@@ -243,20 +262,11 @@ document.addEventListener("DOMContentLoaded", () => {
       <p><strong>${escapeHtml(result.title || "Download completed")}</strong></p>
       <p>${escapeHtml(result.message || "Your MP3 is ready.")}</p>
       <p>Your browser should start downloading automatically.</p>
-      <a class="file-download-link" href="${result.download_url}">
+      <a class="file-download-link" href="${result.download_url}" download="${escapeHtml(result.filename || "audio.mp3")}">
         Click here if the download did not start
       </a>
     `;
     statusBox.classList.remove("hidden");
-  }
-
-  function triggerBrowserDownload(downloadUrl) {
-    const link = document.createElement("a");
-    link.href = downloadUrl;
-    link.style.display = "none";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   }
 
   function resetFormState() {
